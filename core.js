@@ -40,11 +40,14 @@ function line(raw,del){
   if(!ENG.test(w)||KOR.test(w)||w.length>60)return null;
   if(!del&&!KOR.test(m))return null;
   const sn=senses(m);return{del:!!del,w,m:sn.map(x=>x.m).join(', '),sn,ex}}
-function wordDoc(f){const ops=[],del=/삭제|제거/.test(f.title)&&!/추가/.test(f.title);
-  for(const l of clean(f.text).split('\n')){const d=more(l),last=ops.at(-1);
+// 텔레그램 봇은 한 문서에 계속 이어 적는다. '시각 | 2026-12-30 19:00:05' 줄이 나오면 그 아래는 그때 넣은 것으로 친다.
+const WHEN=/^\|?\s*시각\s*\|\s*(\d{4}-\d\d-\d\d) (\d\d:\d\d:\d\d)/;
+function wordDoc(f){let ops=[];const all=[{t:Date.parse(f.createdTime)||0,ops}],del=/삭제|제거/.test(f.title)&&!/추가/.test(f.title);
+  for(const l of clean(f.text).split('\n')){const at=l.trim().match(WHEN);if(at){all.push({t:Date.parse(at[1]+'T'+at[2]+'+09:00')||all[0].t,ops:ops=[]});continue}
+    const d=more(l),last=ops.at(-1);
     if(d){if(last&&!last.del){(last.more||={})[d.f]=d.v;if(d.f==='en')last.more.from=d.own?null:last.ex[0]||null}continue}
     const o=line(l,del);if(o)ops.push(o)}
-  return{t:Date.parse(f.createdTime)||0,ops}}
+  return all}
 
 function quizDoc(f){
   const t=clean(f.text),d=(t.match(/시험 친 날\s*:\s*(\d{4}-\d\d-\d\d)/)||f.title.match(/(\d{4}-\d\d-\d\d)/)||[])[1];if(!d)return null;
@@ -53,7 +56,7 @@ function quizDoc(f){
 
 // 저장된 문서를 시간 순서대로 다시 따라가며 지금의 단어장을 계산한다.
 function build(wordFiles,quizFiles,today=day()){
-  const W=new Map(),seen=new Set(),ev=wordFiles.map(wordDoc);
+  const W=new Map(),seen=new Set(),ev=wordFiles.flatMap(wordDoc);
   const quizzes=quizFiles.map(quizDoc).filter(Boolean).sort((a,b)=>a.t-b.t).filter(q=>!seen.has(q.date)&&seen.add(q.date));
   for(const e of[...ev,...quizzes].sort((a,b)=>a.t-b.t)){
     if(e.ops)for(const o of e.ops){
