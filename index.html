@@ -29,7 +29,7 @@ body{overflow:hidden}.book{border-top:3px solid var(--top);flex:1;min-height:0;d
 #desk.has::before{content:"";position:absolute;top:0;bottom:0;left:calc(16px + (100% - 16px)*.36);width:1px;background:var(--rule)}
 #list{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;padding:0 0 24px 16px;scrollbar-width:thin;scrollbar-color:var(--line) #0000}#list:focus{outline:0}
 .w{display:grid;grid-template-columns:36% 1fr;width:100%;transform:translateY(calc(var(--pull,0)*var(--s,0)*1px))}.hide .w{cursor:pointer;-webkit-tap-highlight-color:#0000}
-.e{padding:16px 4px 16px 0;container-type:inline-size}.no em{font-style:normal;font-weight:600;margin-left:6px;padding:0 4px;border:1px solid;border-radius:3px;font-size:11px}
+.e{padding:16px 4px 16px 0;container-type:inline-size}.no em{font-style:normal;font-weight:600;margin-left:6px;padding:0 4px;border:1px solid;border-radius:3px;font-size:11px}.no .new{border-color:var(--flag);background:var(--flag);color:#fff}
 .m{display:block;padding:32px 12px 16px 12px;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:#0000}
 .m>span:not(.en){transition:filter .35s ease-out var(--late,0s)}
 /* 꾹 누르면 빨간 뜻만 눌린다. 예문과 나머지는 가만히 있다. */
@@ -54,6 +54,12 @@ body{overflow:hidden}.book{border-top:3px solid var(--top);flex:1;min-height:0;d
 <script>{
 const $=i=>document.getElementById(i),{esc,store}=Core;
 let mcp=null,files=store.get('files',null),data=null,hide=false,mix=null,open=new Set(),sig='',busy=false,today='',pull=null;
+// 아직 안 본 단어는 NEW로 맨 위에 둔다. 한 번 보여 주면 본 것으로 적어 두어서, 다시 열거나 당겨서 새로고침하면 사라진다.
+const fresh=new Set(),unseen=w=>!(store.get('seen',{})[w.k]>=w.at);
+function news(ws){if(document.hidden)return;let seen=store.get('seen',null);
+  if(!seen){seen={};const t=Date.now()-108e5;for(const w of ws)if(w.at<t)seen[w.k]=w.at}
+  for(const w of ws)if(!(seen[w.k]>=w.at)){fresh.add(w.k);seen[w.k]=w.at}
+  store.set('seen',seen)}
 const em=(()=>{const c=document.createElement('canvas').getContext('2d');c.font='700 100px "Open Sans","Segoe UI",Arial,sans-serif';return w=>Math.max(...w.split(/[\s-]+/).map(x=>c.measureText(x).width),60)/100})();
 // 글 속의 [표시]는 빨갛게. 표시가 없으면 예문에서 그 단어를 찾아 칠한다.
 const mark=(s,w)=>{if(!/\[.+?\]/.test(s)&&w&&/^[a-z-]{3,}$/i.test(w)){const st=w.length>4?w.replace(/[ey]$/i,''):w;s=s.replace(new RegExp('\\b'+st+'[a-z]*','i'),'[$&]')}return s.split(/\[(.+?)\]/).map((x,i)=>i%2?`<em>${esc(x)}</em>`:esc(x)).join('')};
@@ -70,9 +76,11 @@ function draw(){
   if(!n){const rest=data.words.length;
     $('rows').innerHTML=`<div class="empty">${rest?`<h2>지금은 볼 단어가 없어요</h2><p>${rest}개를 모두 외웠어요. 까먹을 때쯤 다시 나와요.</p>`:`<h2>아직 단어가 없어요</h2><p>듀엣에게 이렇게 말해 보세요.</p><p><q>단어장에 mitigate 넣어 줘. 2023년 3월 31번에 나왔어.</q></p>`}</div>`;return}
   const ws=[...data.active].sort((a,b)=>a.at-b.at);
+  news(ws);
   if(mix){for(const w of ws)if(!mix.includes(w.k))mix.push(w.k);ws.sort((a,b)=>mix.indexOf(a.k)-mix.indexOf(b.k))}
+  ws.sort((a,b)=>fresh.has(b.k)-fresh.has(a.k)||(fresh.has(a.k)?b.at-a.at:0));
   $('rows').innerHTML=ws.map((w,i)=>{const o=open.has(w.k),n=em(w.w).toFixed(2);
-    return`<div class="w${o?' open':''}" data-k="${esc(w.k)}" style="--s:${Math.min(i,8)}"><span class="e" style="--n:${n}"><span class="no">${String(i+1).padStart(4,'0')}${w.review?'<em>복습</em>':''}</span><b lang="en">${esc(w.w)}</b>${w.more.say?`<span class="say">[${esc(w.more.say)}]</span>`:''}</span><span class="m">${right(w)}</span></div>`}).join('')+`<p class="end">고2 영어 단어장 · 단어 ${ws.length}개</p>`;
+    return`<div class="w${o?' open':''}" data-k="${esc(w.k)}" style="--s:${Math.min(i,8)}"><span class="e" style="--n:${n}"><span class="no">${String(i+1).padStart(4,'0')}${fresh.has(w.k)?'<em class="new">NEW</em>':w.review?'<em>복습</em>':''}</span><b lang="en">${esc(w.w)}</b>${w.more.say?`<span class="say">[${esc(w.more.say)}]</span>`:''}</span><span class="m">${right(w)}</span></div>`}).join('')+`<p class="end">고2 영어 단어장 · 단어 ${ws.length}개</p>`;
   L.scrollTop=top;
   cover()}
 // 뜻이 가려져 있을 때만 단어를 누를 수 있다.
@@ -88,7 +96,7 @@ async function load(ask){
     if(!mcp)mcp=await Core.connect();if(!mcp)throw{code:'none'};
     const s=await Core.mark(mcp);
     if(s!==sig||!files||ask){const f=await Core.load(mcp),was=JSON.stringify(files);files=f;sig=s;store.set('files',files);if(was!==JSON.stringify(files)||!data)draw()}
-    else if(today!==Core.day())draw();
+    else if(today!==Core.day()||(!document.hidden&&data.active.some(unseen)))draw();
     $('note').hidden=true;openCover()
   }catch(e){fail(e)}
   busy=false}
@@ -98,7 +106,7 @@ const L=$('list'),D=$('desk'),spin=$('spin'),FULLPULL=64;
 spin.innerHTML=[0,1,2,3,4,5,6,7].map(i=>`<i style="--i:${i}"></i>`).join('');
 const show=d=>{L.style.transform=d?`translateY(${d}px)`:'';D.style.setProperty('--pull',(d*.09).toFixed(2));spin.style.height=d+'px';[...spin.children].forEach((x,i)=>x.style.opacity=d/FULLPULL*8>i+.5?1:0)};
 const order=()=>[...L.querySelectorAll('.w')].map(x=>x.dataset.k).join('\n');
-function remix(){const was=order();for(let i=0;i<20;i++){mix=Core.shuffle(data.active.map(w=>w.k));draw();if(order()!==was)break}open.clear();draw();L.scrollTop=0;
+function remix(){const was=order();fresh.clear();for(let i=0;i<20;i++){mix=Core.shuffle(data.active.map(w=>w.k));draw();if(order()!==was)break}open.clear();draw();L.scrollTop=0;
   // 새 순서의 단어가 한 줄씩 따로 들어온다.
   if(!calm.matches)[...L.querySelectorAll('.w')].slice(0,9).forEach((x,i)=>{for(const[y,n]of[[x.children[0],0],[x.children[1],70]])y.animate([{opacity:0,transform:'translateY(18px)'},{opacity:1,transform:'none'}],{duration:320,delay:i*55+n,easing:'cubic-bezier(.2,.8,.3,1)',fill:'backwards'})})}
 const start=(x,y)=>{if(!pull?.end&&L.scrollTop<=0&&L.querySelector('.w'))pull={x,y,d:0,on:false}};
