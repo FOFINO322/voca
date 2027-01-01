@@ -22,7 +22,7 @@ h1,h2,p,ul{margin:0;padding:0}ul{list-style:none}[lang=en]{font-family:"Open San
 .main{min-height:52px;padding:0 20px;border-radius:8px;background:var(--flag);color:#fff;font-size:17px;font-weight:600;text-align:center}
 
 body{overflow:hidden}.book{border-top:3px solid var(--top);flex:1;min-height:0;display:flex;flex-direction:column}
-.mid{flex:1;min-height:0;display:flex;width:100%;max-width:760px;margin:0 auto}
+.mid{position:relative;overflow:hidden;flex:1;min-height:0;display:flex;width:100%;max-width:760px;margin:0 auto}
 .note{width:100%;max-width:680px;margin:0 auto;padding:2px 20px;font-size:14px;color:var(--sub);display:flex;gap:12px;align-items:center;justify-content:space-between}.note button{flex:none;min-height:44px;color:var(--red);font-weight:600}
 #desk{position:relative;flex:1;overflow:hidden}
 /* 가운데 선은 화면에 붙박이다. 단어만 그 위에서 움직인다. */
@@ -39,21 +39,25 @@ body{overflow:hidden}.book{border-top:3px solid var(--top);flex:1;min-height:0;d
 #spin{position:absolute;z-index:1;top:0;left:0;right:0;height:0;overflow:hidden;pointer-events:none}#spin i{position:absolute;left:calc(50% - 1.25px);top:18px;width:2.5px;height:8px;border-radius:2px;background:var(--sub);transform-origin:50% 14px;transform:rotate(calc(var(--i)*45deg));opacity:0}
 #desk.spin #spin i{animation:spoke .8s linear infinite;animation-delay:calc(var(--i)*.1s - .8s)}@keyframes spoke{from{opacity:1}to{opacity:.2}}
 #desk.back #list,#desk.back .w{transition:transform .32s cubic-bezier(.2,.8,.3,1)}#desk.back .w{transition-duration:calc(.32s + var(--s,0)*.05s)}#desk.back #spin{transition:height .32s cubic-bezier(.2,.8,.3,1)}#desk.pull{-webkit-user-select:none;user-select:none;cursor:grabbing}
+/* 시험 칸은 평소에 오른쪽 밖에 숨어 있다가 단어를 오른쪽으로 밀면 나온다. */
+.mid.exams{padding-right:36px}.tabs{position:absolute;z-index:2;top:0;right:0;bottom:0;width:36px;overflow:hidden auto;overscroll-behavior:contain;scrollbar-width:none;transform:translateX(calc(36px - var(--out,0)*1px));visibility:hidden;transition:transform .28s cubic-bezier(.2,.8,.3,1),visibility 0s .28s}.tabs::-webkit-scrollbar{display:none}
+.exams .tabs{--out:36;visibility:visible;transition-delay:0s}.tabs.drag{visibility:visible;transition:none;background:var(--paper)}
+.tabs button{display:block;width:100%;height:46px;border-radius:7px 0 0 7px;font-size:12px;font-weight:600;line-height:15px;text-align:center;color:var(--sub)}.tabs small{display:block;font-size:10px;font-weight:400;line-height:13px}.tabs button[aria-pressed=true]{background:var(--flag);color:#fff;font-weight:700}
 .end{margin-left:36%;padding:18px 12px 14px;font-size:13px;color:var(--sub)}
 .empty{padding:32px 0;font-size:16px;display:grid;gap:10px}.empty h2{font-size:22px;font-weight:700;line-height:1.35}.empty q{quotes:none;font-weight:600;color:var(--red)}
 .cover{position:fixed;inset:0;z-index:9;background:var(--paper);transition:opacity .25s,visibility 0s .25s}.cover.off{opacity:0;visibility:hidden}
 .cover .in{max-width:720px;margin:0 auto;padding:0 20px}.cover h2{margin-top:88px;font-size:34px;font-weight:700;line-height:1.25;letter-spacing:-.03em}.cover p{margin-top:10px;color:var(--sub)}.cover .main{margin-top:22px}
 @media(min-width:700px){.e b{font-size:min(25px,96cqw/var(--n))}.m,.end{padding-left:20px}.mean{font-size:18px;line-height:28px}.en{font-size:17px}.ko,.fam,.syn,.say{font-size:15px}}
-@media(prefers-reduced-motion:reduce){.cover{transition:none}.m>.mean:not(.en),.m.press>.mean:not(.en),.m>span:not(.en),#desk.back #list,#desk.back .w,#desk.back #spin{transition:none}}
+@media(prefers-reduced-motion:reduce){.cover{transition:none}.m>.mean:not(.en),.m.press>.mean:not(.en),.m>span:not(.en),#desk.back #list,#desk.back .w,#desk.back #spin,.tabs{transition:none}}
 </style></head><body>
 <div class="book"><div class="note" id="note" role="status" hidden><span></span><button id="retry">다시 시도</button></div>
-<div class="mid"><main id="desk"><h1 id="name">단어장</h1><div id="spin" aria-hidden="true"></div><div id="list" tabindex="-1"><div id="rows"></div></div></main></div>
+<div class="mid"><main id="desk"><h1 id="name">단어장</h1><div id="spin" aria-hidden="true"></div><div id="list" tabindex="-1"><div id="rows"></div></div></main><nav class="tabs" id="tabs" aria-label="시험 고르기"></nav></div>
 </div>
 <div class="cover" id="cover"><div class="in"><h2>고2 영어 단어장</h2><p id="msg" role="status">단어를 가져오고 있어요</p><button class="main" id="go" hidden>다시 시도</button></div></div>
 <script src="web.js"></script><script src="core.js"></script>
 <script>{
 const $=i=>document.getElementById(i),{esc,store}=Core;
-let mcp=null,files=store.get('files',null),data=null,hide=false,mix=null,open=new Set(),sig='',busy=false,today='',pull=null;
+let mcp=null,files=store.get('files',null),data=null,hide=false,mix=null,open=new Set(),sig='',busy=false,today='',pull=null,tab='';
 // 아직 안 본 단어는 NEW로 맨 위에 둔다. 한 번 보여 주면 본 것으로 적어 두어서, 다시 열거나 당겨서 새로고침하면 사라진다.
 const fresh=new Set(),unseen=w=>!(store.get('seen',{})[w.k]>=w.at);
 function news(ws){if(document.hidden)return;let seen=store.get('seen',null);
@@ -69,18 +73,24 @@ const right=w=>{const d=w.more;
   +(d.en?`<span class="en" lang="en">${mark(d.en,w.w)}</span>`:'')+(d.ko?`<span class="ko">${mark(d.ko)}</span>`:'')
   +(d.syn?.length?`<span class="syn"><u>비슷한 말</u>${d.syn.map(x=>`<span><span lang="en">${esc(x.w)}</span><small>${esc(x.m)}</small></span>`).join('')}</span>`:'')
   +(d.fam?.length?`<span class="fam">${d.fam.map(x=>`<span><b lang="en">${esc(x.w)}</b>${x.p?`<i>${ABC[x.p]}</i>`:' '}${esc(x.m)}</span>`).join('')}</span>`:'')};
+// 시험 칸: 단어가 나온 시험별로 묶는다. tab이 비어 있으면 모든 단어를 보여 준다.
+const etc='etc',tabName=id=>!id?'전체':id===etc?'기타':`${id.slice(0,4)}년 ${+id.slice(4)}월`,short=id=>!id||id===etc?tabName(id):`<small>${id.slice(2,4)}년</small>${+id.slice(4)}월`;
+const exams=w=>{const a=[...new Set(w.ex.map(x=>x.ex))];return a.length?a:[etc]};
 function draw(){
   if(!files)return;today=Core.day();data=Core.build(files.words,files.quiz,today);
   const n=data.active.length,L=$('list'),top=L.scrollTop;
-  $('desk').classList.toggle('has',!!n);
+  $('desk').classList.toggle('has',!!n);if(!n)slide(false);
   if(!n){const rest=data.words.length;
     $('rows').innerHTML=`<div class="empty">${rest?`<h2>지금은 볼 단어가 없어요</h2><p>${rest}개를 모두 외웠어요. 까먹을 때쯤 다시 나와요.</p>`:`<h2>아직 단어가 없어요</h2><p>듀엣에게 이렇게 말해 보세요.</p><p><q>단어장에 mitigate 넣어 줘. 2023년 3월 31번에 나왔어.</q></p>`}</div>`;return}
-  const ws=[...data.active].sort((a,b)=>a.at-b.at);
+  let ws=[...data.active].sort((a,b)=>a.at-b.at);
   news(ws);
+  const ids=[...new Set(ws.flatMap(exams))].sort((a,b)=>a===etc?1:b===etc?-1:b.localeCompare(a));if(!ids.includes(tab))tab='';
+  const bar=['',...ids].map(id=>`<button data-t="${esc(id)}" aria-pressed="${id===tab}" aria-label="${tabName(id)}">${short(id)}</button>`).join('');if($('tabs').innerHTML!==bar)$('tabs').innerHTML=bar;
+  if(tab){const q=w=>w.ex.find(x=>x.ex===tab)?.q||99;ws=ws.filter(w=>exams(w).includes(tab)).sort((a,b)=>q(a)-q(b)||a.at-b.at)}
   if(mix){for(const w of ws)if(!mix.includes(w.k))mix.push(w.k);ws.sort((a,b)=>mix.indexOf(a.k)-mix.indexOf(b.k))}
   ws.sort((a,b)=>fresh.has(b.k)-fresh.has(a.k)||(fresh.has(a.k)?b.at-a.at:0));
   $('rows').innerHTML=ws.map((w,i)=>{const o=open.has(w.k),n=em(w.w).toFixed(2);
-    return`<div class="w${o?' open':''}" data-k="${esc(w.k)}" style="--s:${Math.min(i,8)}"><span class="e" style="--n:${n}"><span class="no">${String(i+1).padStart(4,'0')}${fresh.has(w.k)?'<em class="new">NEW</em>':w.review?'<em>복습</em>':''}</span><b lang="en">${esc(w.w)}</b>${w.more.say?`<span class="say">[${esc(w.more.say)}]</span>`:''}</span><span class="m">${right(w)}</span></div>`}).join('')+`<p class="end">고2 영어 단어장 · 단어 ${ws.length}개</p>`;
+    return`<div class="w${o?' open':''}" data-k="${esc(w.k)}" style="--s:${Math.min(i,8)}"><span class="e" style="--n:${n}"><span class="no">${String(i+1).padStart(4,'0')}${fresh.has(w.k)?'<em class="new">NEW</em>':w.review?'<em>복습</em>':''}</span><b lang="en">${esc(w.w)}</b>${w.more.say?`<span class="say">[${esc(w.more.say)}]</span>`:''}</span><span class="m">${right(w)}</span></div>`}).join('')+`<p class="end">${tab?tabName(tab):'고2 영어 단어장'} · 단어 ${ws.length}개</p>`;
   L.scrollTop=top;
   cover()}
 // 뜻이 가려져 있을 때만 단어를 누를 수 있다.
@@ -100,6 +110,19 @@ async function load(ask){
     $('note').hidden=true;openCover()
   }catch(e){fail(e)}
   busy=false}
+// 단어를 오른쪽으로 밀면 시험 칸이 나오고, 왼쪽으로 밀면 들어간다.
+const M=document.querySelector('.mid'),T=$('tabs'),WIDE=36;let side=null;
+function slide(on){if(M.classList.contains('exams')===on)return;
+  // 칸이 생기면 글자 폭이 달라지므로, 보고 있던 단어가 제자리에 있게 맞춘다.
+  const L=$('list'),top=L.getBoundingClientRect().top,w=[...L.querySelectorAll('.w')].find(x=>x.getBoundingClientRect().bottom>top+1),was=w?.getBoundingClientRect().top;
+  M.classList.toggle('exams',on);if(w&&L.scrollTop>0)L.scrollTop+=w.getBoundingClientRect().top-was}
+function push(x,y,e){
+  if(!side||pull?.on||pull?.end)return;const dx=x-side.x,dy=y-side.y;
+  if(!side.on){if(Math.abs(dy)>8&&Math.abs(dy)>=Math.abs(dx)){side=null;return}if(Math.abs(dx)<10||Math.abs(dx)<Math.abs(dy)*1.3)return;
+    if(M.classList.contains('exams')?dx>0:dx<0){side=null;return}side.on=true;side.x=x;pull=null;lift();getSelection()?.removeAllRanges();T.classList.add('drag')}
+  if(e.cancelable)e.preventDefault();const d=x-side.x,was=M.classList.contains('exams')?WIDE:0;side.out=Math.max(0,Math.min(WIDE,was+d));side.go=was?d<-14:d>14;T.style.setProperty('--out',side.out)}
+function rest(ok){if(!side)return;const s=side;side=null;if(!s.on)return;T.classList.remove('drag');T.offsetWidth;T.style.removeProperty('--out');if(ok&&s.go)slide(!M.classList.contains('exams'))}
+T.onclick=e=>{const b=e.target.closest('[data-t]');if(!b||b.dataset.t===tab)return;tab=b.dataset.t;open.clear();draw();$('list').scrollTop=0};
 const calm=matchMedia('(prefers-reduced-motion:reduce)');
 // 맨 위에서 아래로 당겼다 놓으면 순서를 섞는다.
 const L=$('list'),D=$('desk'),spin=$('spin'),FULLPULL=64;
@@ -119,6 +142,9 @@ function drop(ok){
   const go=ok&&pull.d>=FULLPULL;pull.end=true;D.classList.remove('pull');D.classList.add('back');
   const home=()=>{D.classList.remove('spin');show(0);pull=null};
   if(!go)return home();show(FULLPULL);D.classList.add('spin');setTimeout(()=>{remix();home()},700)}
+L.addEventListener('touchstart',e=>{side=e.touches.length===1&&!pull?.end&&L.querySelector('.w')?{x:e.touches[0].clientX,y:e.touches[0].clientY}:(rest(false),null)},{passive:true});
+L.addEventListener('touchmove',e=>push(e.touches[0].clientX,e.touches[0].clientY,e),{passive:false});
+L.addEventListener('touchend',()=>rest(true));L.addEventListener('touchcancel',()=>rest(false));
 L.addEventListener('touchstart',e=>{if(e.touches.length===1)start(e.touches[0].clientX,e.touches[0].clientY);else drop(false)},{passive:true});
 L.addEventListener('touchmove',e=>move(e.touches[0].clientX,e.touches[0].clientY,e),{passive:false});
 L.addEventListener('touchend',()=>drop(true));L.addEventListener('touchcancel',()=>drop(false));
@@ -136,9 +162,9 @@ L.addEventListener('touchstart',e=>{if(e.touches.length===1)press(e,e.touches[0]
 L.addEventListener('touchmove',e=>slip(e.touches[0].clientX,e.touches[0].clientY),{passive:true});
 for(const t of['touchend','touchcancel','scroll'])L.addEventListener(t,lift);
 L.addEventListener('contextmenu',e=>{if(e.target.closest('.m'))e.preventDefault()});
-L.addEventListener('mousedown',e=>{if(e.button||fake())return;press(e,e.clientX,e.clientY);if(e.clientX<L.getBoundingClientRect().left+L.clientWidth)start(e.clientX,e.clientY)});
-addEventListener('mousemove',e=>{slip(e.clientX,e.clientY);if(!pull||pull.end)return;if(!e.buttons)return drop(false);move(e.clientX,e.clientY,e);if(pull?.on)dragged=true});
-addEventListener('mouseup',()=>{lift();drop(true)});
+L.addEventListener('mousedown',e=>{if(e.button||fake())return;press(e,e.clientX,e.clientY);if(e.clientX<L.getBoundingClientRect().left+L.clientWidth){start(e.clientX,e.clientY);if(L.querySelector('.w'))side={x:e.clientX,y:e.clientY}}});
+addEventListener('mousemove',e=>{slip(e.clientX,e.clientY);if(side){if(!e.buttons)rest(false);else push(e.clientX,e.clientY,e);if(side?.on){dragged=true;return}}if(!pull||pull.end)return;if(!e.buttons)return drop(false);move(e.clientX,e.clientY,e);if(pull?.on)dragged=true});
+addEventListener('mouseup',()=>{lift();rest(true);drop(true)});
 L.addEventListener('click',e=>{if(dragged){e.stopImmediatePropagation();dragged=false}},true);
 // 짧게 누르면 그 단어의 뜻을 보여 주기만 한다. 흐리게 하는 것은 꾹 누를 때뿐이다.
 const tap=e=>{const b=hide&&e.target.closest('.w');if(!b)return;open.add(b.dataset.k);cover()};
