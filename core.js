@@ -1,6 +1,6 @@
 // 단어장과 단어 시험이 같이 쓰는 부분. 두 폴더의 core.js는 항상 같은 내용이어야 한다.
 const Core=(()=>{
-const DRIVE='Google Drive',WORDS='words',QUIZ='quiz',DONE='';
+const DRIVE='Google Drive',WORDS='words',QUIZ='quiz',DONE='done';
 const GAPS=[3,7,14,30],SIZE=50,MAX_WRONG=25;
 const two=n=>String(n).padStart(2,'0');
 const day=(d=new Date())=>`${d.getFullYear()}-${two(d.getMonth()+1)}-${two(d.getDate())}`;
@@ -53,6 +53,11 @@ function quizDoc(f){
   const t=clean(f.text),d=(t.match(/시험 친 날\s*:\s*(\d{4}-\d\d-\d\d)/)||f.title.match(/(\d{4}-\d\d-\d\d)/)||[])[1];if(!d)return null;
   const pick=n=>((t.match(new RegExp('^'+n+'\\s*:(.*)$','m'))||[])[1]||'').split(';').map(key).filter(x=>x&&x!=='없음');
   return{t:Date.parse(f.createdTime)||0,date:d,ok:pick('맞음'),no:pick('틀림')}}
+
+// 깃허브 단어 시험은 한 문서에 결과를 계속 이어 적는다. '시각 | …' 줄마다 따로 친 시험으로 나눈다.
+function quizParts(f){const out=[{...f,text:[]}];
+  for(const l of clean(f.text).split('\n')){const at=l.trim().match(WHEN);if(at)out.push({...f,id:f.id+at[1]+at[2],createdTime:at[1]+'T'+at[2]+'+09:00',text:[]});else out.at(-1).text.push(l)}
+  return out.length<2?[f]:out.slice(1).map(x=>({...x,text:x.text.join('\n')}))}
 
 // 저장된 문서를 시간 순서대로 다시 따라가며 지금의 단어장을 계산한다.
 function build(wordFiles,quizFiles,today=day()){
@@ -116,7 +121,7 @@ async function folder(mcp,id,extra=''){
     const c=f.id+f.mod;f.text=old[c]??String((await call(mcp,'read_file_content',{fileId:f.id})).fileContent||'');if(f.text)keep[c]=f.text}
   if(Object.keys(keep).length)store.set('full',{...old,...keep});
   return[...out.values()]}
-async function load(mcp){const[words,quiz]=await Promise.all([folder(mcp,WORDS),folder(mcp,QUIZ)]);return{words,quiz}}
+async function load(mcp){const[words,quiz]=await Promise.all([folder(mcp,WORDS),folder(mcp,QUIZ)]);return{words,quiz:quiz.flatMap(quizParts)}}
 // 바뀐 것이 있는지만 가볍게 본다.
 async function mark(mcp){const p=await call(mcp,'search_files',{query:`(parentId = '${WORDS}' or parentId = '${QUIZ}') and trashed = false`,orderBy:'modifiedTime desc',pageSize:20,excludeContentSnippets:true});return(p.files||[]).filter(f=>!f.trashed).map(f=>f.id+f.modifiedTime).join()}
 const WHY={none:'텔레그램 봇이 보내 준 단어장 주소로 열어 주세요.',key:'주소의 비밀 열쇠가 맞지 않아요. 텔레그램 봇이 보내 준 주소로 다시 열어 주세요.',offline:'인터넷에 연결되어 있지 않아요.'};
